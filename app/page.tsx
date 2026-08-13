@@ -360,7 +360,7 @@ export default function Home() {
       <header className="topbar">
         <a className="brand" href="#top" aria-label="墨鉴首页"><span className="brand-mark">墨</span><span>墨鉴 <small>人物侧写工坊</small></span></a>
         <div className="header-actions">
-          <span className="local-badge"><i /> 原文仅在本次会话处理</span>
+          <span className="local-badge"><i /> 不落盘 · 片段发送至所选模型</span>
           <button className="icon-button" onClick={() => setShowConfig(true)} aria-label="模型设置"><Icon name="settings" /></button>
         </div>
       </header>
@@ -437,7 +437,7 @@ export default function Home() {
 
       {!result && !progress && <section className="principles"><div><p className="eyebrow"><Icon name="quote" size={13} /> 设计原则</p><h2>不是让 AI “记得”小说，<br />而是让每个判断<span>有据可查</span>。</h2></div><div className="principle-grid"><article><b>01</b><h3>事实与推断分开</h3><p>旁白、自述、他评和传闻分别标记，不把猜测写成设定。</p></article><article><b>02</b><h3>属性带时间范围</h3><p>境界、衣着和关系随剧情变化，侧写沿阶段展开而非静态堆砌。</p></article><article><b>03</b><h3>短引文逐字校验</h3><p>模型返回的证据会与原文再次匹配，未匹配项目主动降权。</p></article></div></section>}
 
-      {showConfig && <div className="modal-backdrop"><section className="config-modal" role="dialog" aria-modal="true" aria-labelledby="config-title"><button className="modal-close" onClick={() => setShowConfig(false)} aria-label="关闭"><Icon name="close" /></button><p className="eyebrow"><Icon name="key" size={14} /> 模型连接</p><h2 id="config-title">连接 OpenAI 兼容模型</h2><p className="modal-lead">Key 仅随模型请求发送，不会写入浏览器存储或项目文件。</p>
+      {showConfig && <div className="modal-backdrop"><section className="config-modal" role="dialog" aria-modal="true" aria-labelledby="config-title"><button className="modal-close" onClick={() => setShowConfig(false)} aria-label="关闭"><Icon name="close" /></button><p className="eyebrow"><Icon name="key" size={14} /> 模型连接</p><h2 id="config-title">连接 OpenAI 兼容模型</h2><p className="modal-lead">Key 不会写入浏览器存储或项目文件；分析片段会发送至你配置的模型服务。</p>
         <label>API 地址<input value={config.baseUrl} onChange={(e) => setConfig({ ...config, baseUrl: e.target.value })} placeholder="https://api.openai.com/v1" /></label>
         <label>模型名称<input value={config.model} onChange={(e) => setConfig({ ...config, model: e.target.value })} placeholder="gpt-4.1-mini" /></label>
         <label>API Key<input type="password" autoComplete="off" value={config.apiKey} onChange={(e) => setConfig({ ...config, apiKey: e.target.value })} placeholder="sk-…" /></label>
