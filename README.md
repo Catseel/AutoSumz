@@ -39,3 +39,7 @@ npm test
 - 分析任务在页面内执行，刷新或关闭页面会中断，结果不会长期保存。
 - 模型服务必须兼容 `/chat/completions` 和 JSON object 输出格式。
 - AI 结论可能出错；请根据证据库中的原文引文复核重要设定。
+
+## License
+
+[MIT](LICENSE) © 2026 Catseel
