@@ -1,5 +1,5 @@
-import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { headers } from "vinext/shims/headers";
+import { redirect } from "vinext/shims/navigation";
 
 export type ChatGPTUser = {
   userId: string;
@@ -19,7 +19,10 @@ const SIGN_OUT_PATH = "/signout-with-chatgpt";
 const CALLBACK_PATH = "/callback";
 
 export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
-  const requestHeaders = await headers();
+  return readChatGPTUser(await headers());
+}
+
+export function readChatGPTUser(requestHeaders: Pick<Headers, "get">): ChatGPTUser | null {
   const userId = requestHeaders.get(USER_ID_HEADER);
   const email = requestHeaders.get(USER_EMAIL_HEADER);
   if (!userId || !email) return null;

@@ -15,6 +15,12 @@ test("renders the novel profiler shell", async () => {
   assert.match(html, /墨鉴/);
   assert.match(html, /人物侧写工坊/);
   assert.match(html, /长篇小说/);
+  assert.match(html, /multi-workspace/);
+  assert.match(html, /main-nav/);
+  assert.match(html, /safety-setting/);
+  assert.match(html, /景色与建筑/);
+  assert.match(html, /我的历史/);
+  assert.doesNotMatch(html, /signin-|登录以保存历史/);
   assert.doesNotMatch(html, /codex-preview/);
   assert.doesNotMatch(html, /react-loading-skeleton/);
 });
