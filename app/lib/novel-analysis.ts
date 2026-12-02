@@ -164,7 +164,13 @@ async function callModel(config: LlmConfig, messages: { role: string; content: s
     signal,
   });
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload?.error?.message || payload?.error || `模型请求失败（${response.status}）`);
+  if (!response.ok) {
+    const error = payload?.error?.message ?? payload?.error;
+    const message = typeof error === "string" ? error : `模型请求失败（${response.status}）`;
+    // Model errors can be shown and persisted in local history.
+    const key = config.apiKey.trim();
+    throw new Error(key ? message.replaceAll(key, "[密钥已隐藏]") : message);
+  }
   const content = payload?.choices?.[0]?.message?.content;
   if (typeof content !== "string") throw new Error("模型响应中没有可读取的内容");
   return content;

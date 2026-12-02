@@ -1,5 +1,3 @@
-"use client";
-
 import { ChangeEvent, DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { decodeNovel, runNovelAnalysis, splitChapters, testModel, toMarkdown } from "./lib/novel-analysis";
 import {
@@ -28,7 +26,6 @@ type HistorySource = {
   chapter_count: number;
 };
 type HistoryDetail = { job: HistoryItem; sources: HistorySource[]; result: AnalysisResult | null };
-type ApiError = Error & { status?: number; signInUrl?: string };
 type ResultTab = "portrait" | "profile" | "evidence";
 
 const SAMPLE_TEXT = `第一章 雪夜入城
@@ -73,10 +70,7 @@ function download(name: string, content: string, type: string) {
 async function parseResponse(response: Response) {
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(payload.error || `请求失败（${response.status}）`) as ApiError;
-    error.status = response.status;
-    error.signInUrl = payload.signInUrl;
-    throw error;
+    throw new Error(payload.error || `请求失败（${response.status}）`);
   }
   return payload;
 }
@@ -137,8 +131,6 @@ export default function Home() {
   const [historyError, setHistoryError] = useState("");
   const [historyDetail, setHistoryDetail] = useState<HistoryDetail | null>(null);
   const [detailBusy, setDetailBusy] = useState(false);
-  const [displayName, setDisplayName] = useState("");
-  const [signInUrl, setSignInUrl] = useState("");
   const [resultSaved, setResultSaved] = useState(true);
   const [stopping, setStopping] = useState(false);
   const uploadingRef = useRef(false);
@@ -156,17 +148,8 @@ export default function Home() {
     try {
       const payload = await parseResponse(await fetch("/api/history", { cache: "no-store" }));
       setHistory(payload.items || []);
-      setDisplayName(payload.user?.displayName || "");
-      setSignInUrl("");
     } catch (cause) {
-      const apiError = cause as ApiError;
-      setHistoryError(apiError.message || "无法读取历史记录");
-      if (apiError.status === 401) {
-        setHistory([]);
-        setHistoryDetail(null);
-        setDisplayName("");
-        setSignInUrl(apiError.signInUrl || "/signin-with-chatgpt?return_to=%2F");
-      }
+      setHistoryError(cause instanceof Error ? cause.message : "无法读取历史记录");
     } finally { setHistoryLoading(false); }
   }, []);
 
@@ -394,13 +377,13 @@ export default function Home() {
           <button className={view === "history" ? "active" : ""} disabled={!!progress || readingFiles} onClick={() => { setView("history"); void refreshHistory(); }}><Icon name="history" size={15} />我的历史{history.length > 0 && <span>{history.length}</span>}</button>
         </nav>
         <div className="header-actions">
-          {signInUrl ? <a className="signin-link" href={signInUrl} target="_top">登录以保存历史</a> : displayName && <span className="local-badge"><i />{displayName}</span>}
+          <span className="local-badge" title="无需登录，书稿和结果存储在本机"><i />本机运行</span>
           <button className="icon-button" onClick={() => setShowConfig(true)} aria-label="模型设置"><Icon name="settings" /></button>
         </div>
       </header>
 
       {view === "history" && <HistoryView
-        items={history} loading={historyLoading} busy={detailBusy} error={historyError} signInUrl={signInUrl}
+        items={history} loading={historyLoading} busy={detailBusy} error={historyError}
         detail={historyDetail} onNew={startNew}
         onOpen={(item) => void openHistory(item)} onDelete={(item) => void deleteHistory(item)}
         onClose={() => setHistoryDetail(null)} onResult={showResult} onReuse={(detail) => void reloadHistorySources(detail)}
@@ -452,11 +435,11 @@ export default function Home() {
                 {nsfwEnabled && <em>仅提取原文事实，不续写或美化；涉及未成年人时只做非露骨风险标记。</em>}
               </div>
 
-              <div className="storage-note"><Icon name="history" size={16} /><p><strong>自动保存到历史</strong><span>历史中可回看上传明细、进度和生成结果。</span></p></div>
+              <div className="storage-note"><Icon name="history" size={16} /><p><strong>自动保存到本机历史</strong><span>无需登录。可回看书稿、进度和生成结果。</span></p></div>
             </aside>
           </div>
           {error && <div className="error-banner" role="alert">{error}</div>}
-          <div className="start-row"><button className="config-summary" onClick={() => setShowConfig(true)}><Icon name="key" /><span>{config.apiKey ? `${config.model} · 已配置` : "配置模型与 API Key"}</span><b>设置</b></button><div className="queue-summary"><span>{sources.length} 份文本</span><span>{totalCharacters.toLocaleString()} 字符</span><button className="primary-button" disabled={readingFiles || !sources.length || (mode === "character" && !target.trim()) || !!signInUrl} onClick={() => void startAnalysis()}><Icon name="spark" />{readingFiles ? "正在读取文本…" : "保存并开始精读"}</button>{signInUrl && <a href={signInUrl} target="_top" className="signin-link">登录后开始</a>}</div></div>
+          <div className="start-row"><button className="config-summary" onClick={() => setShowConfig(true)}><Icon name="key" /><span>{config.apiKey ? `${config.model} · 已配置` : "配置模型与 API Key"}</span><b>设置</b></button><div className="queue-summary"><span>{sources.length} 份文本</span><span>{totalCharacters.toLocaleString()} 字符</span><button className="primary-button" disabled={readingFiles || !sources.length || (mode === "character" && !target.trim())} onClick={() => void startAnalysis()}><Icon name="spark" />{readingFiles ? "正在读取文本…" : "保存并开始精读"}</button></div></div>
         </section>
       </>}
 
@@ -491,8 +474,8 @@ function ProgressView({ progress, sources, stopping, onStop }: { progress: Progr
   </section>;
 }
 
-function HistoryView({ items, loading, busy, error, signInUrl, detail, onNew, onOpen, onDelete, onClose, onResult, onReuse }: {
-  items: HistoryItem[]; loading: boolean; busy: boolean; error: string; signInUrl: string; detail: HistoryDetail | null;
+function HistoryView({ items, loading, busy, error, detail, onNew, onOpen, onDelete, onClose, onResult, onReuse }: {
+  items: HistoryItem[]; loading: boolean; busy: boolean; error: string; detail: HistoryDetail | null;
   onNew: () => void; onOpen: (item: HistoryItem) => void; onDelete: (item: HistoryItem) => void;
   onClose: () => void; onResult: (result: AnalysisResult) => void; onReuse: (detail: HistoryDetail) => void;
 }) {
@@ -504,7 +487,7 @@ function HistoryView({ items, loading, busy, error, signInUrl, detail, onNew, on
   }, [detailId]);
   return <section className="history-page">
     <div className="history-header"><div><p className="eyebrow"><Icon name="history" size={14} /> PERSONAL ARCHIVE</p><h1>我的精读历史</h1><p>回看上传书稿、任务进度和已经生成的人物档案。</p></div><button className="primary-button small" onClick={onNew}>新建精读</button></div>
-    {error && <p className="error-banner" role="alert">{error} {signInUrl && <a href={signInUrl} target="_top">使用 ChatGPT 登录</a>}</p>}
+    {error && <p className="error-banner" role="alert">{error}</p>}
     {loading ? <div className="history-loading">正在读取历史档案……</div>
       : !items.length && error ? null
       : !items.length ? <div className="history-empty"><span>卷</span><h2>还没有精读记录</h2><p>创建第一个任务后，上传与生成进度会显示在这里。</p></div>
