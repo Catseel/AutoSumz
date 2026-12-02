@@ -28,6 +28,8 @@ export type Fact = {
   sourceName: string;
   chapterTitle: string;
   quote: string;
+  speaker?: string;
+  speakerEvidence?: string;
   evidenceType: EvidenceType;
   confidence: number;
   stageHint?: string;
@@ -40,7 +42,9 @@ export type ProfileStage = {
   range: string;
   summary: string;
   appearance: string[];
+  physique?: string[];
   clothing: string[];
+  speech?: string[];
   personality: string[];
   abilities: string[];
   equipment: string[];
@@ -105,10 +109,17 @@ export type HistoryItem = {
   completedAt: number | null;
 };
 
+export const PORTRAIT_SECTIONS = [
+  { category: "appearance", label: "外貌" },
+  { category: "physique", label: "身高体态" },
+  { category: "clothing", label: "衣着" },
+  { category: "speech", label: "说话习惯" },
+  { category: "dialogue", label: "代表性台词" },
+] as const;
+
 export const CATEGORY_LABELS: Record<string, string> = {
   identity: "身份",
-  appearance: "外貌",
-  clothing: "衣着",
+  ...Object.fromEntries(PORTRAIT_SECTIONS.map(({ category, label }) => [category, label])),
   personality: "性格",
   ability: "能力",
   equipment: "装备",
