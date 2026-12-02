@@ -4,7 +4,9 @@ import { ChangeEvent, DragEvent, useCallback, useEffect, useMemo, useRef, useSta
 import { decodeNovel, runNovelAnalysis, splitChapters, testModel, toMarkdown } from "./lib/novel-analysis";
 import {
   CATEGORY_LABELS,
+  PORTRAIT_SECTIONS,
   type AnalysisResult,
+  type Fact,
   type HistoryItem,
   type InputSource,
   type LlmConfig,
@@ -27,15 +29,16 @@ type HistorySource = {
 };
 type HistoryDetail = { job: HistoryItem; sources: HistorySource[]; result: AnalysisResult | null };
 type ApiError = Error & { status?: number; signInUrl?: string };
+type ResultTab = "portrait" | "profile" | "evidence";
 
-const SAMPLE_TEXT = `第一章 陨落的天才
-乌坦城，萧家。萧炎安静地站在测验魔石碑前。少年身着黑色衣衫，清秀的脸庞尚带着几分稚气，漆黑的眸子却显得格外平静。三年前，他还是家族中最耀眼的天才；如今斗气倒退，只剩三段。
+const SAMPLE_TEXT = `第一章 雪夜入城
+沈舟约一米八，肩背挺直，左颊有一道浅疤。他穿着青布夹袍，窄袖口用深蓝麻线绣边，腰间系着磨旧的皮带。雪落在松枝上，城门的灰瓦结了一层薄冰。
+沈舟说：“先点灯，再开门。”他语速慢，每次下令只说两三句。
+巡夜人答道：“我去叫人。”
 
-第二章 戒中老人
-夜色里，萧炎独自躺在后山草地。药老告诉他，三年来消失的斗气与黑色戒指有关。萧炎愤怒之后很快冷静下来，与药老定下约定，从此开始修炼焚诀。
-
-第三章 历练
-数月后，魔兽山脉中的萧炎已比从前结实许多。他背负玄重尺，黑袍上沾满尘土，施展八极崩击退魔兽。长期历练令他的目光更加锐利，行事也更谨慎。`;
+第二章 春水
+三月后，沈舟换了一件褐色粗布短褂，戴着旧斗笠，肩头比冬天宽了些。他先唤人一声“师傅”，再把事情分两句说清楚。
+沈舟说：“劳烦师傅，先把缆绳收好。”渡船旁是一座两层木楼，檐角悬着旧铜铃。`;
 
 const EMPTY_PROGRESS: Progress = {
   value: 0,
@@ -124,7 +127,7 @@ export default function Home() {
   const [showConfig, setShowConfig] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [result, setResult] = useState<AnalysisResult | null>(null);
-  const [resultTab, setResultTab] = useState<"profile" | "evidence">("profile");
+  const [resultTab, setResultTab] = useState<ResultTab>("portrait");
   const [category, setCategory] = useState("all");
   const [error, setError] = useState("");
   const [connection, setConnection] = useState<"" | "testing" | "ok" | "fail">("");
@@ -306,7 +309,7 @@ export default function Home() {
   const showResult = (analysis: AnalysisResult, saved = true) => {
     setResult(analysis);
     setResultSaved(saved);
-    setResultTab(analysis.mode === "descriptions" || analysis.synthesisIncomplete ? "evidence" : "profile");
+    setResultTab(analysis.mode === "descriptions" ? "evidence" : "portrait");
     setCategory("all");
     setView("create");
   };
@@ -407,8 +410,8 @@ export default function Home() {
         <section className="hero compact-hero" id="top">
           <div className="hero-copy">
             <p className="eyebrow"><span /><Icon name="spark" size={14} /> 多文本人物精读</p>
-            <h1>把散落在多本书里的描述，<br />汇成一条<span>人物生命线</span>。</h1>
-            <p className="hero-lead">批量导入小说或粘贴长文本，追踪人物变化，或独立提取景色与建筑的关键词和原文描述。</p>
+            <h1>把书里散落的细节，<br />汇成一份<span>人物描写</span>。</h1>
+            <p className="hero-lead">从长篇小说提取人物的相貌、身材、穿搭和说话方式，也可以独立提取景色与建筑。</p>
           </div>
           <div className="hero-metrics"><div><b>{sources.length || "—"}</b><span>输入文本</span></div><div><b>{totalCharacters ? totalCharacters.toLocaleString() : "—"}</b><span>待分析字符</span></div><div><b>{history.length || "—"}</b><span>历史任务</span></div></div>
         </section>
@@ -425,14 +428,14 @@ export default function Home() {
               {showPaste && <div className="paste-editor"><input value={pasteName} onChange={(event) => setPasteName(event.target.value)} placeholder="片段名称（可选）" maxLength={80} /><textarea value={pasteText} onChange={(event) => setPasteText(event.target.value)} placeholder="在这里粘贴一章、一个番外或任意长文本……" rows={6} /><div><span>{pasteText.length.toLocaleString()} 字符</span><button onClick={addPastedText}>加入输入队列</button></div></div>}
               <div className="source-list">
                 {sources.map((source, index) => <article key={source.id}><span className="source-order">{String(index + 1).padStart(2, "0")}</span><span className="source-icon"><Icon name="book" size={16} /></span><div><strong>{source.name}</strong><p>{source.kind === "file" ? "上传文件" : "粘贴文本"} · {source.chapters.length} 章/段 · {source.text.length.toLocaleString()} 字符 · {formatSize(source.size)}</p></div><button onClick={() => setSources((current) => current.filter((item) => item.id !== source.id))} aria-label={`移除 ${source.name}`}><Icon name="close" size={15} /></button></article>)}
-                {!sources.length && <button className="sample-link empty-sample" disabled={readingFiles} onClick={() => { const sample = makeSource("示例小说片段.txt", SAMPLE_TEXT, "paste", new Blob([SAMPLE_TEXT]).size); setSources([sample]); setTarget("萧炎"); }}>使用示例片段</button>}
+                {!sources.length && <button className="sample-link empty-sample" disabled={readingFiles} onClick={() => { const sample = makeSource("示例小说片段.txt", SAMPLE_TEXT, "paste", new Blob([SAMPLE_TEXT]).size); setSources([sample]); setTarget("沈舟"); }}>使用示例片段</button>}
               </div>
             </div>
 
             <aside className="analysis-options">
               <div className="field-label">提取内容</div>
               <div className="mode-switch" role="group" aria-label="提取内容">
-                <button className={mode === "character" ? "active" : ""} aria-pressed={mode === "character"} onClick={() => setMode("character")}><strong>人物侧写</strong><small>外貌、衣着、能力和经历</small></button>
+                <button className={mode === "character" ? "active" : ""} aria-pressed={mode === "character"} onClick={() => setMode("character")}><strong>人物侧写</strong><small>相貌、身材、穿搭、说话方式与台词</small></button>
                 <button className={mode === "descriptions" ? "active" : ""} aria-pressed={mode === "descriptions"} onClick={() => setMode("descriptions")}><strong>景色与建筑</strong><small>关键词与原文片段</small></button>
               </div>
               {mode === "character" ? <>
@@ -440,7 +443,7 @@ export default function Home() {
                 <div className="name-input"><span>人</span><input id="target" value={target} onChange={(event) => setTarget(event.target.value)} placeholder="例如：萧炎" maxLength={30} /></div>
                 <p className="field-help">填写常用名字，AI 会继续查找化名与称号。</p>
                 <div className="field-label mode-title">阅读模式</div>
-                <div className="mode-switch" role="group" aria-label="阅读模式"><button className={!deep ? "active" : ""} aria-pressed={!deep} onClick={() => setDeep(false)}><strong>标准精读</strong><small>聚焦人物出现的片段</small></button><button className={deep ? "active" : ""} aria-pressed={deep} onClick={() => setDeep(true)}><strong>深度通读</strong><small>逐段阅读全文，调用量较大</small></button></div>
+                <div className="mode-switch" role="group" aria-label="阅读模式"><button className={!deep ? "active" : ""} aria-pressed={!deep} onClick={() => setDeep(false)}><strong>标准精读</strong><small>聚焦出现姓名或别名的片段</small></button><button className={deep ? "active" : ""} aria-pressed={deep} onClick={() => setDeep(true)}><strong>深度通读</strong><small>适合第一人称小说或完整侧写</small></button></div>
               </> : <p className="field-help">逐段扫描全部文本，无需指定人物。</p>}
 
               <div className="safety-setting">
@@ -525,7 +528,7 @@ function HistoryView({ items, loading, busy, error, signInUrl, detail, onNew, on
 }
 
 function ResultView({ result, saved, saveError, tab, setTab, category, setCategory, visibleFacts, onNew }: {
-  result: AnalysisResult; saved: boolean; saveError: string; tab: "profile" | "evidence"; setTab: (tab: "profile" | "evidence") => void;
+  result: AnalysisResult; saved: boolean; saveError: string; tab: ResultTab; setTab: (tab: ResultTab) => void;
   category: string; setCategory: (category: string) => void; visibleFacts: AnalysisResult["facts"]; onNew: () => void;
 }) {
   const descriptions = result.mode === "descriptions";
@@ -538,7 +541,15 @@ function ResultView({ result, saved, saveError, tab, setTab, category, setCatego
     {result.synthesisIncomplete && <p className="error-banner" role="status">阶段综合未完成。已提取的原文证据仍可查看和导出。</p>}
     {descriptions && <p className="description-overview">{result.profile.overview}</p>}
     <div className="stat-strip"><span><b>{result.stats.documents}</b> 份文本</span><span><b>{result.stats.chapters}</b> 章节已扫描</span><span><b>{result.stats.contexts}</b> 个已处理片段</span><span><b>{result.facts.length}</b> 条证据</span>{result.nsfwEnabled && <span><b>ON</b> NSFW 提取</span>}</div>
-    <div className="result-tabs">{!descriptions && <button className={tab === "profile" ? "active" : ""} onClick={() => setTab("profile")}>阶段侧写</button>}<button className={tab === "evidence" ? "active" : ""} onClick={() => setTab("evidence")}>{descriptions ? "关键词与描述" : "原文证据"} <span>{result.facts.length}</span></button><button onClick={onNew}>新建精读</button></div>
+    <div className="result-tabs" role="group" aria-label="结果视图">
+      {!descriptions && <>
+        <button className={tab === "portrait" ? "active" : ""} aria-pressed={tab === "portrait"} onClick={() => setTab("portrait")}>人物描写</button>
+        <button className={tab === "profile" ? "active" : ""} aria-pressed={tab === "profile"} onClick={() => setTab("profile")}>阶段侧写</button>
+      </>}
+      <button className={tab === "evidence" ? "active" : ""} aria-pressed={tab === "evidence"} onClick={() => setTab("evidence")}>{descriptions ? "关键词与描述" : "原文证据"} <span>{result.facts.length}</span></button>
+      <button onClick={onNew}>新建精读</button>
+    </div>
+    {!descriptions && tab === "portrait" && <PortraitView facts={result.facts} />}
     {!descriptions && tab === "profile" && <div className="profile-layout"><aside className="profile-aside"><div className="portrait-letter">{result.profile.name.slice(0, 1)}</div><h2>{result.profile.name}</h2><p>{result.profile.aliases.join(" · ")}</p><div className="aside-rule" /><span>总体侧写</span><blockquote>{result.profile.overview}</blockquote></aside><div className="profile-main">
       {result.profile.stableTraits.length > 0 && <section className="traits-section"><div className="content-title"><span>壹</span><div><p>STABLE PROFILE</p><h2>跨阶段稳定特征</h2></div></div><div className="trait-grid">{result.profile.stableTraits.map((trait, index) => <article key={index}><span>{trait.category}</span><p>{trait.description}</p><small>{Math.round(trait.confidence * 100)}% 置信度 · {trait.evidenceIds.join(" / ")}</small></article>)}</div></section>}
       <section className="timeline-section"><div className="content-title"><span>贰</span><div><p>CHARACTER TIMELINE</p><h2>人物阶段时间线</h2></div></div>{result.profile.stages.length ? <div className="timeline">{result.profile.stages.map((stage, index) => <article className="stage-card" key={`${stage.title}-${index}`}><div className="timeline-node"><b>{String(index + 1).padStart(2, "0")}</b></div><div className="stage-content"><div className="stage-title"><div><small>{stage.range}</small><h3>{stage.title}</h3></div><span>{stage.evidenceIds.length} 条关联证据</span></div><p className="stage-summary">{stage.summary}</p><StageFields stage={stage} /></div></article>)}</div> : <div className="empty-result">阶段综合暂未生成，请在原文证据中查看事实。</div>}</section>
@@ -549,6 +560,70 @@ function ResultView({ result, saved, saveError, tab, setTab, category, setCatego
 }
 
 function StageFields({ stage }: { stage: ProfileStage }) {
-  const fields: [string, string[]][] = [["外貌", stage.appearance], ["衣着", stage.clothing], ["性格", stage.personality], ["能力", stage.abilities], ["装备", stage.equipment], ["人物关系", stage.relationships], ["关键经历", stage.events]];
+  const fields: [string, string[]][] = [
+    ["相貌外表", stage.appearance],
+    ["身高体型", stage.physique ?? []],
+    ["衣着打扮", stage.clothing],
+    ["说话方式", stage.speech ?? []],
+    ["能力", stage.abilities],
+    ["装备", stage.equipment],
+    ["人物关系", stage.relationships],
+    ["关键经历", stage.events],
+    ["性格简述", stage.personality.slice(0, 1)],
+  ];
   return <div className="stage-fields">{fields.filter(([, values]) => values.length).map(([label, values]) => <div key={label}><h4>{label}</h4><ul>{values.map((value, index) => <li key={index}>{value}</li>)}</ul></div>)}</div>;
+}
+
+function PortraitView({ facts }: { facts: Fact[] }) {
+  const groups = useMemo(() => {
+    const byCategory = new Map<string, Fact[]>(PORTRAIT_SECTIONS.map(({ category }) => [category, []]));
+    for (const fact of facts) {
+      if (fact.category === "dialogue" && (!fact.verified || !fact.quote)) continue;
+      byCategory.get(fact.category)?.push(fact);
+    }
+    return PORTRAIT_SECTIONS.map(({ category, label }) => ({
+      category,
+      label,
+      facts: byCategory.get(category) ?? [],
+    }));
+  }, [facts]);
+
+  return <div className="portrait-grid">
+    {groups.map(({ category, label, facts: entries }) => (
+      <PortraitSection key={category} category={category} label={label} entries={entries} />
+    ))}
+  </div>;
+}
+
+function PortraitSection({ category, label, entries }: { category: string; label: string; entries: Fact[] }) {
+  const [limit, setLimit] = useState(3);
+  const dialogue = category === "dialogue";
+  return <section className={`portrait-section${dialogue ? " portrait-dialogue" : ""}`} aria-labelledby={`portrait-${category}`}>
+    <header className="portrait-section-title">
+      <h2 id={`portrait-${category}`}>{label}</h2>
+      <span>{entries.length} 条</span>
+    </header>
+    {entries.length > 0 ? <ul className="portrait-facts">
+      {entries.slice(0, limit).map((fact) => <li key={fact.id} className="portrait-fact">
+        {dialogue ? <>
+          <blockquote>{fact.quote}</blockquote>
+          <p className="portrait-context">{fact.speaker && <strong>{fact.speaker} · </strong>}{fact.value}</p>
+          {fact.speakerEvidence && <details className="portrait-attribution">
+            <summary>查看说话人原文</summary>
+            <p>{fact.speakerEvidence}</p>
+          </details>}
+        </> : <>
+          <p>{fact.value}</p>
+          {!!fact.keywords?.length && <ul className="fact-keywords" aria-label="关键词">{fact.keywords.map((word) => <li key={word}>{word}</li>)}</ul>}
+          {fact.verified && fact.quote && <blockquote>{fact.quote}</blockquote>}
+        </>}
+        <footer>
+          <span>{fact.sourceName} · {fact.chapterTitle}</span>
+          {fact.stageHint && <span>{fact.stageHint}</span>}
+          <span>{fact.id} · {fact.evidenceType}{fact.verified ? " · 原文已校验" : " · 引文待复核"}</span>
+        </footer>
+      </li>)}
+    </ul> : <p className="portrait-empty">{dialogue ? "这次分析未找到归属明确的原文台词。" : "这次分析未找到该类描述。"}</p>}
+    {entries.length > limit && <button className="portrait-more" onClick={() => setLimit((count) => count + 8)}>查看更多{label}（剩余 {entries.length - limit} 条）</button>}
+  </section>;
 }

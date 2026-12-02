@@ -14,7 +14,7 @@ function compile(path) {
   }).outputText;
 }
 
-const { runNovelAnalysis, splitChapters } = await import(asModule(
+const { runNovelAnalysis, splitChapters, toMarkdown } = await import(asModule(
   compile("../app/lib/novel-analysis.ts").replace('"./types"', JSON.stringify(asModule(compile("../app/lib/types.ts")))),
 ));
 const config = { baseUrl: "https://example.test", model: "synthetic", apiKey: "unused", direct: true };
@@ -103,4 +103,93 @@ test("content filter keeps benign plot language and guards both synthesis and se
   assert.equal(allowed.facts[1].value, "成年人私密关系变化");
   assert.match(allowed.facts[2].value, /细节已省略/);
   assert.ok(allowed.facts.slice(1).every((fact) => !fact.quote));
+});
+
+test("portrait keeps visual traits and speaking habits separate and only publishes attributed dialogue", async (t) => {
+  const appearance = "沈舟眉骨略高，左颊有一道浅疤。";
+  const physique = "沈舟约一米八，肩背挺直。";
+  const clothing = "沈舟穿青布长袍，袖口以深蓝麻线绣边。";
+  const speech = "沈舟遇事先劝人别急，说话平缓，句子也短。";
+  const line = "请先把窗关上，慢慢把经过说一遍。";
+  const spokenByTarget = `沈舟说：“${line}”`;
+  const otherLine = "不要再等了，必须赶在天亮前出发。";
+  const spokenByOther = `柳平说：“${otherLine}”`;
+  const addressLine = "先回去，天亮了再来。";
+  const addressedToTarget = `柳平对沈舟说：“${addressLine}”`;
+  const retoldLine = "今晚把木箱留在原地。";
+  const nestedRetelling = `柳平说：“沈舟说：『${retoldLine}』”`;
+  const fabricated = "所有窗户都应该立刻锁死。";
+  const primaryTrait = "沈舟先听完对方的话才答应帮忙。";
+  const secondaryTrait = "沈舟把自己的口粮留给了过路人。";
+
+  stubModel(t, (prompt) => {
+    if (prompt.startsWith("目标人物：")) return { aliases: [] };
+    if (prompt.startsWith("抽取「")) return { facts: [
+      factFrom(prompt, "appearance", "眉骨略高，左颊有浅疤", appearance, { keywords: ["高眉骨", "左颊浅疤"] }),
+      factFrom(prompt, "physique", "约一米八，肩背挺直", physique, { keywords: ["约一米八", "肩背挺直"] }),
+      factFrom(prompt, "clothing", "青布长袍配深蓝麻线绣边", clothing, { keywords: ["青布长袍", "深蓝绣边"] }),
+      factFrom(prompt, "speech", "声调平缓，习惯用短句安抚别人", speech),
+      factFrom(prompt, "dialogue", "用两句简短的话安抚来客", line, { speaker: "沈舟", speakerEvidence: spokenByTarget, evidenceType: "人物自述" }),
+      factFrom(prompt, "dialogue", "催促大家出发", otherLine, { speaker: "沈舟", speakerEvidence: spokenByOther }),
+      factFrom(prompt, "dialogue", "指示锁窗", fabricated, { speaker: "沈舟", speakerEvidence: `沈舟说：“${fabricated}”` }),
+      factFrom(prompt, "dialogue", "把旁人的话拼到沈舟身上", otherLine, { speaker: "沈舟", speakerEvidence: spokenByTarget }),
+      factFrom(prompt, "dialogue", "把对沈舟说的话归给沈舟", addressLine, { speaker: "沈舟", speakerEvidence: `沈舟说：“${addressLine}”` }),
+      factFrom(prompt, "dialogue", "把转述当作直接台词", retoldLine, { speaker: "沈舟", speakerEvidence: `沈舟说：『${retoldLine}』` }),
+      factFrom(prompt, "personality", "肯耐心听人说完", primaryTrait, { confidence: 0.9 }),
+      factFrom(prompt, "personality", "乐于把口粮分给过路人", secondaryTrait, { confidence: 0.8 }),
+    ] };
+    assert.match(prompt, /为人物「沈舟」/);
+    return {
+      overview: "守窗时神态平和。",
+      stages: [{
+        title: "雪夜守窗", range: "第一章", evidenceIds: ["F0001", "F0002", "F0003", "F0004", "F0005"],
+        appearance: ["左颊有浅疤"], physique: ["接近一米八，肩背挺直"], clothing: ["青布长袍"], speech: ["平缓的短句"],
+        personality: ["富有耐心。", "热情助人。", "十分善良。"],
+      }],
+    };
+  });
+
+  const result = await runNovelAnalysis({
+    target: "沈舟", deep: true, nsfwEnabled: false, config, onProgress() {},
+    sources: [source("portrait", [
+      "第一章 雪夜守窗", appearance, physique, clothing, speech, spokenByTarget, spokenByOther,
+      addressedToTarget, nestedRetelling, primaryTrait, secondaryTrait,
+    ].join("\n"), "雪夜.txt")],
+  });
+
+  const factsByCategory = new Map(result.facts.map((fact) => [fact.category, fact]));
+  for (const category of ["appearance", "physique", "clothing", "speech"]) assert.ok(factsByCategory.get(category)?.verified, category);
+  assert.deepEqual(factsByCategory.get("physique").keywords, ["约一米八", "肩背挺直"]);
+  const dialogues = result.facts.filter(({ category }) => category === "dialogue");
+  assert.equal(dialogues.length, 1);
+  assert.equal(dialogues[0].quote, line);
+  assert.equal(dialogues[0].speaker, "沈舟");
+  assert.equal(dialogues[0].speakerEvidence, spokenByTarget);
+  assert.equal(dialogues[0].verified, true);
+  assert.equal(dialogues[0].chapterTitle, "第一章 雪夜守窗");
+  assert.ok(result.facts.filter(({ category }) => category === "personality").length <= 1);
+  assert.deepEqual(result.profile.stages[0].physique, ["接近一米八，肩背挺直"]);
+  assert.deepEqual(result.profile.stages[0].speech, ["平缓的短句"]);
+  assert.deepEqual(result.profile.stages[0].personality, []);
+
+  const markdown = toMarkdown(result);
+  for (const section of ["外貌", "身高体态", "衣着", "说话习惯", "代表性台词"]) assert.ok(markdown.includes(`### ${section}\n`), section);
+  assert.ok(markdown.includes(line));
+  assert.ok(markdown.includes("雪夜.txt / 第一章 雪夜守窗"));
+  for (const rejected of [otherLine, addressLine, retoldLine, fabricated]) assert.ok(!markdown.includes(rejected), rejected);
+});
+
+test("Markdown still exports a saved portrait that predates the new fields", () => {
+  const markdown = toMarkdown({
+    mode: "character", createdAt: "2026-01-01T00:00:00Z", sources: [{ name: "旧档.txt" }], facts: [],
+    profile: {
+      name: "沈舟", overview: "旧档总览", stableTraits: [],
+      stages: [{
+        title: "初登场", range: "第一章", summary: "旧档阶段摘要。", appearance: ["左颊有浅疤"],
+        clothing: [], personality: ["富有耐心"], abilities: [], equipment: [], relationships: [], events: [], evidenceIds: [],
+      }],
+    },
+  });
+  assert.ok(markdown.includes("旧档阶段摘要。"));
+  assert.ok(markdown.includes("左颊有浅疤"));
 });

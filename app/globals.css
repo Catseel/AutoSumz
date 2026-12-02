@@ -14,6 +14,59 @@
 .fact-keywords { padding: 0; margin: 0 0 12px; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
 .fact-keywords li { padding: 4px 8px; background: rgba(31,98,85,.08); color: var(--jade); font-size: 13px; }
 
+.portrait-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.portrait-section {
+  min-width: 0;
+  padding: clamp(16px, 2.5vw, 26px);
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+
+.portrait-dialogue { grid-column: 1 / -1; }
+.portrait-section-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 13px;
+  border-bottom: 1px solid var(--line);
+}
+
+.portrait-section-title h2 { font: 22px var(--serif); margin: 0; }
+.portrait-section-title > span, .portrait-fact footer { font-size: 13px; color: var(--muted); }
+.portrait-facts { margin: 0; padding: 0; list-style: none; }
+.portrait-fact { padding: 15px 0; overflow-wrap: anywhere; }
+.portrait-fact + .portrait-fact { border-top: 1px solid var(--line); }
+.portrait-fact > p { margin: 0 0 10px; font-size: 16px; line-height: 1.65; }
+.portrait-fact blockquote {
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-left: 2px solid var(--jade);
+  background: rgba(31, 98, 85, .06);
+  font: 15px/1.6 var(--serif);
+}
+
+.portrait-fact footer { display: flex; flex-wrap: wrap; gap: 4px 12px; line-height: 1.5; }
+.portrait-fact .portrait-context { color: var(--muted); font-size: 14px; }
+.portrait-attribution { margin: 0 0 10px; font-size: 14px; }
+.portrait-attribution summary { cursor: pointer; color: var(--jade); }
+.portrait-attribution p { margin: 6px 0 0; line-height: 1.6; }
+.portrait-empty { margin: 15px 0 0; color: var(--muted); font-size: 14px; }
+.portrait-more { padding: 8px 0; background: transparent; border: 0; cursor: pointer; color: var(--jade); font-size: 14px; }
+.portrait-more:hover { text-decoration: underline; }
+
+@media (max-width: 640px) {
+  .portrait-grid { grid-template-columns: 1fr; }
+  .result-tabs { flex-wrap: wrap; row-gap: 4px; }
+  .result-tabs button { padding-inline: 10px; }
+}
+
 :root {
   --ink: #202722;
   --muted: #69716b;
